@@ -1,0 +1,6 @@
+com\example\courses\config\WebConfig.class
+com\example\courses\model\Course.class
+com\example\courses\config\SimpleCorsFilter.class
+com\example\courses\controller\CourseController.class
+com\example\courses\repository\CourseRepository.class
+com\example\courses\CourseApplication.class

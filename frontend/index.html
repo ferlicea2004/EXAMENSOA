@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>Mini Frontend - Plataforma Unificada</title>
+  <style>
+    body{font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin:20px; background:#f6f7f9;color:#222}
+    .container{max-width:900px;margin:0 auto}
+    header{padding:12px 0}
+    h1{margin:0 0 8px;font-size:28px}
+    p.lead{margin:0 0 18px;color:#444}
+    .box{background:#fff;border:1px solid #e0e3e8;padding:18px;margin-bottom:18px;border-radius:6px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+    label{display:inline-block;width:120px;margin:6px 0}
+    input[type=text]{padding:6px;border:1px solid #ccd; border-radius:3px;width:240px}
+    button{padding:6px 10px;margin-right:6px;border-radius:4px;border:1px solid #7aa; background:#e9f5f2;cursor:pointer}
+    button.secondary{background:#f0f0f0;border-color:#ccc}
+    .message{margin-top:8px;font-weight:600}
+    ul.simple{padding-left:18px}
+    .item-actions{margin-left:12px}
+    .small{font-size:13px;color:#666}
+    hr{border:none;border-top:1px solid #f0f0f0;margin:12px 0}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Plataforma — Prueba rápida</h1>
+    <p class="lead">Este formulario es para registrar y eliminar alumnos y para crear cursos. Los datos se guardan en la base de datos configurada.</p>
+
+    <div class="box">
+      <h2>Alumnos</h2>
+      <div>
+        <label for="alu_matricula">Matrícula</label>
+        <input id="alu_matricula" type="text" placeholder="Ej: A1234">
+        <br>
+        <label for="alu_nombre">Nombre</label>
+        <input id="alu_nombre" type="text" placeholder="Ej: Juan">
+        <br>
+        <label for="alu_apellido">Apellido</label>
+        <input id="alu_apellido" type="text" placeholder="Ej: Pérez">
+        <br>
+        <button id="alu_register">Registrar alumno</button>
+        <button id="refresh_alumnos" class="secondary">Refrescar lista</button>
+        <div id="alu_message" class="message"></div>
+      </div>
+      <hr>
+      <div>
+        <h3>Lista de alumnos</h3>
+        <div id="alumnos_list">Cargando...</div>
+      </div>
+    </div>
+
+    <div class="box">
+      <h2>Cursos</h2>
+      <div>
+        <label for="course_name">Nombre</label>
+        <input id="course_name" type="text" placeholder="Ej: Matemáticas I">
+        <label for="course_start" style="margin-left:12px">Fecha inicio (YYYY-MM-DD)</label>
+        <input id="course_start" type="text" placeholder="2025-12-10" style="width:160px">
+        <br><br>
+        <button id="course_create">Crear curso</button>
+        <button id="refresh_courses" class="secondary">Refrescar lista</button>
+        <div id="course_message" class="message"></div>
+      </div>
+      <hr>
+      <div>
+        <h3>Lista de cursos</h3>
+        <div id="courses_list">Cargando...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const soapProxy = '/soap_proxy';
+    const alumnosUrl = '/alumnos';
+    const courseApi = 'http://localhost:8080/api/courses';
+    const courseSearch = 'http://localhost:8080/api/courses/search';
+
+    function showMessage(el, text, ok=true){
+      el.innerText = text;
+      el.style.color = ok ? 'green' : 'red';
+      setTimeout(()=>{ if(el.innerText===text) el.innerText = '' }, 4000);
+    }
+
+    // ALUMNOS
+    async function loadAlumnos(){
+      const container = document.getElementById('alumnos_list');
+      container.innerText = 'Cargando...';
+      try{
+        const res = await fetch(alumnosUrl);
+        if(!res.ok) throw new Error('Error al obtener alumnos');
+        const data = await res.json();
+        if(!Array.isArray(data) || data.length===0){ container.innerText = 'No hay alumnos registrados.'; return; }
+        const ul = document.createElement('ul'); ul.className='simple';
+        for(const a of data){
+          const li = document.createElement('li');
+          li.innerText = `${a.matricula} — ${a.nombre} ${a.apellido || ''}`;
+          const actions = document.createElement('span'); actions.className='item-actions';
+          const btnDel = document.createElement('button'); btnDel.innerText='Eliminar'; btnDel.className='secondary';
+          btnDel.addEventListener('click', async ()=>{
+            if(!confirm('Eliminar alumno '+a.matricula+' ?')) return;
+            try{
+              const r = await fetch(soapProxy, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({action:'delete', matricula: a.matricula})});
+              const j = await r.json();
+              if(r.ok && j.ok){ showMessage(document.getElementById('alu_message'),'Alumno eliminado'); loadAlumnos(); }
+              else showMessage(document.getElementById('alu_message'), j.message || 'Error', false);
+            }catch(e){ showMessage(document.getElementById('alu_message'), 'Error: '+e, false); }
+          });
+          actions.appendChild(btnDel);
+          li.appendChild(actions);
+          ul.appendChild(li);
+        }
+        container.innerHTML = '';
+        container.appendChild(ul);
+      }catch(err){ container.innerText = 'Error cargando alumnos: '+err }
+    }
+
+    document.getElementById('alu_register').addEventListener('click', async ()=>{
+      const matricula = document.getElementById('alu_matricula').value.trim();
+      const nombre = document.getElementById('alu_nombre').value.trim();
+      const apellido = document.getElementById('alu_apellido').value.trim();
+      const msg = document.getElementById('alu_message');
+      if(!matricula || !nombre){ showMessage(msg, 'Matrícula y nombre son requeridos', false); return; }
+      try{
+        const res = await fetch(soapProxy, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({action:'register', matricula, nombre, apellido}) });
+        const data = await res.json();
+        if(res.ok && data.ok){ showMessage(msg, 'Alumno registrado'); document.getElementById('alu_matricula').value=''; document.getElementById('alu_nombre').value=''; document.getElementById('alu_apellido').value=''; loadAlumnos(); }
+        else showMessage(msg, data.message || JSON.stringify(data), false);
+      }catch(err){ showMessage(msg, 'Error: '+err, false); }
+    });
+
+    document.getElementById('refresh_alumnos').addEventListener('click', loadAlumnos);
+
+    // CURSOS (crear/editar)
+    let editingCourseId = null;
+    function resetCourseForm(){ editingCourseId = null; document.getElementById('course_name').value=''; document.getElementById('course_start').value=''; document.getElementById('course_create').innerText='Crear curso'; }
+
+    async function loadCourses(){
+      const container = document.getElementById('courses_list');
+      container.innerText = 'Cargando...';
+      try{
+        const res = await fetch(courseSearch);
+        if(!res.ok) throw new Error('Error al obtener cursos');
+        const data = await res.json();
+        if(!Array.isArray(data) || data.length===0){ container.innerText = 'No hay cursos registrados.'; return; }
+        const ul = document.createElement('ul'); ul.className='simple';
+        for(const c of data){
+          const li = document.createElement('li');
+          li.innerText = `${c.id || ''} — ${c.name} (inicio: ${c.startDate || c.start_date || 'N/A'})`;
+          const actions = document.createElement('span'); actions.className='item-actions';
+          const btnEdit = document.createElement('button'); btnEdit.innerText='Editar';
+          btnEdit.addEventListener('click', ()=>{
+            editingCourseId = c.id;
+            document.getElementById('course_name').value = c.name || '';
+            document.getElementById('course_start').value = c.startDate || c.start_date || '';
+            document.getElementById('course_create').innerText = 'Actualizar curso';
+          });
+          actions.appendChild(btnEdit);
+          li.appendChild(actions);
+          ul.appendChild(li);
+        }
+        container.innerHTML = '';
+        container.appendChild(ul);
+      }catch(err){ container.innerText = 'Error cargando cursos: '+err }
+    }
+
+    document.getElementById('course_create').addEventListener('click', async ()=>{
+      const name = document.getElementById('course_name').value.trim();
+      const startDate = document.getElementById('course_start').value.trim();
+      const msg = document.getElementById('course_message');
+      if(!name){ showMessage(msg, 'Nombre de curso requerido', false); return; }
+      try{
+        if(editingCourseId){
+          const r = await fetch(`${courseApi}/${editingCourseId}`, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name, startDate}) });
+          const j = await r.json();
+          if(r.ok){ showMessage(msg,'Curso actualizado'); resetCourseForm(); loadCourses(); }
+          else showMessage(msg, j.message || 'Error al actualizar', false);
+        }else{
+          const r = await fetch(courseApi, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name, startDate}) });
+          if(!r.ok){ const e = await r.text(); showMessage(msg, 'Error: '+e, false); return; }
+          const j = await r.json();
+          showMessage(msg, 'Curso creado'); resetCourseForm(); loadCourses();
+        }
+      }catch(err){ showMessage(msg, 'Error: '+err, false); }
+    });
+
+    document.getElementById('refresh_courses').addEventListener('click', ()=>{ resetCourseForm(); loadCourses(); });
+
+    // carga inicial
+    loadAlumnos();
+    loadCourses();
+  </script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+Flask==2.2.5
+SQLAlchemy==1.4.49
+python-dotenv==1.0.0
+pymysql==1.0.3
